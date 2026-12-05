@@ -208,35 +208,49 @@ def write_playlist(path, header, entries, results):
 
 
 def main():
-    src = sys.argv[1]
-    out = sys.argv[2]
-    report = sys.argv[3] if len(sys.argv) > 3 else None
-    par = int(sys.argv[4]) if len(sys.argv) > 4 else 12
-    timeout = int(sys.argv[5]) if len(sys.argv) > 5 else 20
-
-    header, entries = parse(open(src, encoding='utf-8', errors='ignore').read())
-    results = []
-    with ThreadPoolExecutor(max_workers=par) as ex:
-        for i, r in enumerate(ex.map(lambda e: probe(e, timeout), entries), 1):
-            results.append(r)
-            if i % 50 == 0:
-                print(f'  probe ...{i}/{len(entries)}', file=sys.stderr, flush=True)
-
-    ok_idx = [i for i, r in enumerate(results) if r['status'] == 'ok']
-    with ThreadPoolExecutor(max_workers=max(4, par // 2)) as ex:
-        for i, _ in enumerate(ex.map(lambda i: speed(entries[i], results[i]), ok_idx), 1):
-            if i % 25 == 0:
-                print(f'  speed ...{i}/{len(ok_idx)}', file=sys.stderr, flush=True)
-
-    kept = write_playlist(out, header, entries, results)
-    if report:
-        with open(report, 'w', encoding='utf-8') as f:
-            json.dump(results, f, ensure_ascii=False, indent=1)
+    out = sys.argv[1]
+    report = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != '-' else None
+    par = int(sys.argv[3]) if len(sys.argv) > 3 else 12
+    timeout = int(sys.argv[4]) if len(sys.argv) > 4 else 20
+    srcs = sys.argv[5:]
 
     from collections import Counter
-    c = Counter(r['status'] for r in results)
-    print(f'total={len(results)} kept={kept} ' +
-          ' '.join(f'{k}={c[k]}' for k in ['ok', 'slow', 'codec', 'novideo', 'timeout', 'error', 'skip']))
+    all_results = []
+    seen_urls = set()
+    kept = 0
+    with open(out, 'w', encoding='utf-8') as f:
+        for si, src in enumerate(srcs):
+            header, entries = parse(open(src, encoding='utf-8', errors='ignore').read())
+            if si == 0:
+                f.write(header + '\n')
+            results = []
+            with ThreadPoolExecutor(max_workers=par) as ex:
+                for i, r in enumerate(ex.map(lambda e: probe(e, timeout), entries), 1):
+                    results.append(r)
+                    if i % 50 == 0:
+                        print(f'  probe[{si}] ...{i}/{len(entries)}', file=sys.stderr, flush=True)
+            ok_idx = [i for i, r in enumerate(results) if r['status'] == 'ok']
+            with ThreadPoolExecutor(max_workers=max(4, par // 2)) as ex:
+                for i, _ in enumerate(ex.map(lambda i: speed(entries[i], results[i]), ok_idx), 1):
+                    if i % 25 == 0:
+                        print(f'  speed[{si}] ...{i}/{len(ok_idx)}', file=sys.stderr, flush=True)
+            for e, r in zip(entries, results):
+                r['src'] = si
+                if r['status'] == 'ok' and e['url'] not in seen_urls:
+                    seen_urls.add(e['url'])
+                    for t in e['tags']:
+                        f.write(t + '\n')
+                    f.write(e['extinf'] + '\n' + e['url'] + '\n')
+                    kept += 1
+            all_results.extend(results)
+            c = Counter(r['status'] for r in results)
+            print(f'src[{si}] {src}: total={len(results)} ' +
+                  ' '.join(f'{k}={c[k]}' for k in ['ok', 'slow', 'codec', 'novideo', 'timeout', 'error', 'skip']),
+                  flush=True)
+    if report:
+        with open(report, 'w', encoding='utf-8') as f:
+            json.dump(all_results, f, ensure_ascii=False, indent=1)
+    print(f'kept={kept}')
 
 
 if __name__ == '__main__':

@@ -30,8 +30,8 @@ jobs:
             echo "streams/cn.m3u synced from upstream"
           fi
 
-      - name: Probe streams
-        run: python3 scripts/filter_working.py streams/cn.m3u filtered/cn.m3u /tmp/cn-report.json 12 20
+      - name: Probe streams (domestic first, upstream as backup)
+        run: python3 scripts/filter_working.py filtered/cn.m3u /tmp/cn-report.json 12 20 streams/cn_domestic.m3u streams/cn.m3u
 
       - name: Commit if changed
         run: |
