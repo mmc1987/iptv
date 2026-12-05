@@ -2,7 +2,8 @@ name: Filter working CN streams
 
 on:
   schedule:
-    - cron: '30 21 * * *'
+    # 21:30 UTC Sun = 05:30 Mon Asia/Shanghai
+    - cron: '30 21 * * 0'
   workflow_dispatch:
 
 permissions:
