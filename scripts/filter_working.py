@@ -126,6 +126,9 @@ def probe(e, timeout=20):
             r.update(status='ok', codec=v.get('codec_name', ''),
                      width=v.get('width', 0), height=v.get('height', 0))
             r['bitrate'] = int(data.get('format', {}).get('bit_rate') or 0)
+            if r['codec'] not in ('h264', 'mpeg2video', 'mpeg4', 'vc1', 'wmv3'):
+                r['status'] = 'codec'
+                r['err'] = 'unsupported codec: ' + r['codec']
         elif streams:
             r['status'] = 'novideo'
         else:
@@ -233,7 +236,7 @@ def main():
     from collections import Counter
     c = Counter(r['status'] for r in results)
     print(f'total={len(results)} kept={kept} ' +
-          ' '.join(f'{k}={c[k]}' for k in ['ok', 'slow', 'novideo', 'timeout', 'error', 'skip']))
+          ' '.join(f'{k}={c[k]}' for k in ['ok', 'slow', 'codec', 'novideo', 'timeout', 'error', 'skip']))
 
 
 if __name__ == '__main__':
