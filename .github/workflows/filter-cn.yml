@@ -1,0 +1,46 @@
+name: Filter working CN streams
+
+on:
+  schedule:
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: filter-cn
+  cancel-in-progress: false
+
+jobs:
+  filter:
+    runs-on: [self-hosted, linux, x64, home]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Sync cn.m3u from upstream
+        run: |
+          curl -sfL --max-time 60 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u -o /tmp/cn-upstream.m3u
+          if [ -s /tmp/cn-upstream.m3u ] && ! cmp -s /tmp/cn-upstream.m3u streams/cn.m3u; then
+            cp /tmp/cn-upstream.m3u streams/cn.m3u
+            echo "streams/cn.m3u synced from upstream"
+          fi
+
+      - name: Probe streams
+        run: python3 scripts/filter_working.py streams/cn.m3u filtered/cn.m3u /tmp/cn-report.json 12 20
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add streams/cn.m3u filtered/cn.m3u
+          if git diff --cached --quiet; then
+            echo "No change"
+          else
+            OK=$(grep -c '^#EXTINF' filtered/cn.m3u)
+            git commit -m "[Bot] Filter working CN streams ($OK channels)"
+            git push
+          fi
